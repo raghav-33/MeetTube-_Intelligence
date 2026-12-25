@@ -1,13 +1,32 @@
-
+import os
+import re
 import yt_dlp
 from pydub import AudioSegment
-import os
+from youtube_transcript_api import YouTubeTranscriptApi
 
 # Download Directory 
 DOWNLOAD_DIR = '.downloades'
 os.makedirs(DOWNLOAD_DIR,exist_ok = True)
 
-# Download Audio from yt Video 
+# Extract Video Id
+def get_video_id(url: str) -> str:
+    """Extracts the 11-character YouTube video ID from common URL formats."""
+    match = re.search(r"(?:v=|youtu\.be/|embed/|shorts/)([0-9A-Za-z_-]{11})", url)
+    return match.group(1) if match else url
+
+# Fetching Already Video's existing captions/transcript directly with timestamps
+def fetch_youtube_transcript(url: str) -> str:
+    """Fetches YouTube captions directly with [MM:SS] timestamps (no audio download)."""
+    video_id = get_video_id(url)
+    transcript = YouTubeTranscriptApi.get_transcript(video_id)
+    lines = []
+    for item in transcript:
+        start = int(item["start"])
+        mm, ss = divmod(start, 60)
+        lines.append(f"[{mm:02d}:{ss:02d}] {item['text']}")
+    return "\n".join(lines)
+
+# Download Audio from yt Video (Fallback when captions are unavailable)
 def download_youtube_audio(url :str) ->str:
     """Downloads the best quality audio from a YouTube URL and converts it to WAV."""
     
@@ -25,6 +44,7 @@ def download_youtube_audio(url :str) ->str:
                 "preferredquality": "192",
             }
         ],
+        "nocheckcertificate": True,
         "quiet": True, # Suppresses massive terminal logs
         'no_warnings': True,
     }
@@ -33,8 +53,8 @@ def download_youtube_audio(url :str) ->str:
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         # Extracts metadata and downloads the file
         info = ydl.extract_info(url, download=True)
-        # yt-dlp might download a webm or m4a temporarily, this ensures our variable tracks the final .wav file
-        filename = ydl.prepare_filename(info).replace(".webm", ".wav").replace(".m4a", ".wav")
+        base, _ = os.path.splitext(ydl.prepare_filename(info))
+        filename = base + ".wav"
     return filename
 
 
@@ -67,29 +87,55 @@ def chunk_audio(wav_path : str , chunk_minutes : int = 2) -> list:
         chunk = audio[start : start + chunk_ms]  # Slicing / cutting whole audio into 10 mins per part
         chunk_path = f"{wav_path}_chunk_{i}.wav"     # Save file as Chunk 1 , chunk 2 (i : indicate index / chunk no)
         chunk.export(chunk_path , format = "wav")   # # Export the chunk
-
         chunks.append(chunk_path)     
     
     return chunks
 
-def process_input(source: str) -> list:
-    """Main routing function: Determines the input type, standardizes it, and chunks it."""
-    
+# Hybrid router: returns ("transcript", str) or ("chunks", list)
+def process_input_hybrid(source: str) -> tuple[str, object]:
+    """
+    Routes YouTube URLs through youtube-transcript-api first, falling back to
+    yt-dlp + Whisper chunking if captions are unavailable or blocked.
+    Local files go straight through WAV conversion and chunking.
+    """
     # Route 1: It's a web link
     if source.startswith("http://") or source.startswith("https://"):
-        print("Detected YouTube URL. Downloading audio...")
-        wav_path = download_youtube_audio(source)
-        wav_path = convert_to_wav(wav_path)
+        print("Detected YouTube URL. Trying youtube-transcript-api first...")
+        try:
+            transcript_text = fetch_youtube_transcript(source)
+            if transcript_text.strip():
+                print("Transcript fetched via youtube-transcript-api.")
+                return "transcript", transcript_text
+        except Exception as api_err:
+            print(f"Transcript API unavailable ({api_err}). Falling back to yt-dlp...")
+
+        try:
+            print("Downloading audio via yt-dlp...")
+            wav_path = download_youtube_audio(source)
+            wav_path = convert_to_wav(wav_path)
+            print("Chunking audio...")
+            chunks = chunk_audio(wav_path)
+            print(f"Audio ready — {len(chunks)} chunk(s) created.")
+            return "chunks", chunks
+            
+        except Exception:
+            raise RuntimeError("YouTube blocked this link. Please upload an .mp3 or .wav file instead.")
+
+    
         
     # Route 2: It's a local file upload (e.g., from Streamlit)
-    else:
-        print("Detected local file. Converting to WAV...")
-        wav_path = convert_to_wav(source)
-
+    print("Detected local file. Converting to WAV...")
+    wav_path = convert_to_wav(source)
     print("Chunking audio...")
     chunks = chunk_audio(wav_path)
     print(f"Audio ready — {len(chunks)} chunk(s) created.")
-    return chunks
-    
-    
-    
+    return "chunks", chunks
+
+
+def process_input(source: str) -> list:
+    """Kept for backward compatibility if any caller still expects audio chunks."""
+    kind, data = process_input_hybrid(source)
+    if kind == "chunks":
+        return data
+    raise ValueError("Got a text transcript instead of audio chunks; use process_input_hybrid().")
+
