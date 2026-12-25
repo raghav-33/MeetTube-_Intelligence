@@ -100,22 +100,22 @@ def process_input_hybrid(source: str) -> tuple[str, object]:
     """
     # Route 1: It's a web link
     if source.startswith("http://") or source.startswith("https://"):
-        print("Detected YouTube URL. Trying youtube-transcript-api first...")
+        print("Detected YouTube URL. Trying youtube-transcript-api first...",flush=True)
         try:
             transcript_text = fetch_youtube_transcript(source)
             if transcript_text.strip():
-                print("Transcript fetched via youtube-transcript-api.")
+                print("Transcript fetched via youtube-transcript-api.", flush=True)
                 return "transcript", transcript_text
         except Exception as api_err:
-            print(f"Transcript API unavailable ({api_err}). Falling back to yt-dlp...")
+            print(f"Transcript API unavailable ({api_err}). Falling back to yt-dlp...", flush=True)
 
         try:
-            print("Downloading audio via yt-dlp...")
+            print("Downloading audio via yt-dlp...", flush=True)
             wav_path = download_youtube_audio(source)
             wav_path = convert_to_wav(wav_path)
             print("Chunking audio...")
             chunks = chunk_audio(wav_path)
-            print(f"Audio ready — {len(chunks)} chunk(s) created.")
+            print(f"Audio ready — {len(chunks)} chunk(s) created.", flush=True)
             return "chunks", chunks
             
         except Exception:
