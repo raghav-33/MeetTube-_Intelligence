@@ -58,7 +58,7 @@ class AdvancedHybridRAG:
         )
 
         # Reranker (FlashRank)
-        compressor = FlashrankRerank()
+        compressor = FlashrankRerank("model="ms-marco-MiniLM-L-12-v2"")
         self.compression_retriever = ContextualCompressionRetriever(
             base_compressor=compressor,
             base_retriever=hybrid_retriever
