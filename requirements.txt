@@ -19,3 +19,4 @@ yt-dlp
 python-dotenv
 pydantic
 youtube-transcript-api==0.6.2
+requests
