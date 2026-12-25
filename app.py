@@ -1,18 +1,13 @@
 import streamlit as st
 import os
 import uuid
-from dotenv import load_dotenv
-
-# NEW IMPORT ADDED HERE TO FIX THE DOUBLE PRINTING
 from langchain_core.messages import AIMessageChunk
-
-# ─── 1. IMPORT YOUR ARCHITECTURE MODULES ───
 from agents.graph import graph_app
-from utils.audio_processor import process_input
+from utils.audio_processor import process_input, process_input_hybrid
 from core.transcriber import transcribe_chunks_api
 from RAG.rag import AdvancedHybridRAG
+from dotenv import load_dotenv
 
-# Load environment variables
 load_dotenv()
 
 # Set up page configuration
@@ -83,36 +78,39 @@ with st.sidebar:
     # VIDEO INGESTION SECTION
     st.header("📥 Upload Media")
     input_type = st.radio("Choose Input Type:", ["YouTube URL", "Upload Meeting Recording"])
-    
+
     if input_type == "YouTube URL":
         youtube_url = st.text_input("Enter YouTube Link:")
         if st.button("Process Video", use_container_width=True):
             if youtube_url.strip() == "":
                 st.warning("Please enter a valid YouTube URL first.")
             else:
-                with st.spinner("Downloading, chunking, and transcribing..."):
+                with st.spinner("Fetching transcript or processing audio..."):
                     try:
-                        st.info("Downloading and processing audio chunks...")
-                        audio_chunks = process_input(youtube_url)
-                        
-                        st.info("Transcribing audio chunks via Groq...")
-                        full_transcript = transcribe_chunks_api(audio_chunks)
+                        kind, payload = process_input_hybrid(youtube_url)
+
+                        if kind == "transcript":
+                            st.info("Transcript fetched directly from YouTube (skipped audio download)!")
+                            full_transcript = payload
+                        else:
+                            st.info("Captions unavailable. Transcribing audio chunks via Groq...")
+                            full_transcript = transcribe_chunks_api(payload)
+
                         with open("transcript.txt", "w", encoding="utf-8") as f:
                             f.write(full_transcript)
-                        
+
                         # Save transcript STRICTLY to the current active chat thread
                         active_chat["transcript"] = full_transcript
-                        
+
                         st.info("Generating embeddings and indexing to database...")
                         st.session_state.rag_store.ingest_transcript(full_transcript)
-                        
+
                         # Update the chat title dynamically based on processing
                         active_chat["title"] = "YouTube Video Chat"
                         st.success("Video successfully processed and indexed!")
                         st.rerun()
                     except Exception as e:
-                        st.error(f"Ingestion failed: {e}")
-                
+                        st.error(f"Ingestion failed: {e}")         
     else:
         uploaded_file = st.file_uploader("Upload an audio/video file", type=["mp3", "mp4", "wav"])
         if uploaded_file and st.button("Process Local File", use_container_width=True):
