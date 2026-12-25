@@ -7,6 +7,7 @@ from langchain_community.document_compressors.flashrank_rerank import FlashrankR
 from langchain_classic.retrievers import ContextualCompressionRetriever
 from langchain_core.documents import Document
 from langchain_huggingface import HuggingFaceEndpointEmbeddings
+from langchain_google_genai import GoogleGenerativeAIEmbeddings
 import os
 from dotenv import load_dotenv
 load_dotenv()
@@ -18,11 +19,9 @@ class AdvancedHybridRAG:
     and FlashRank Cross-Encoder Reranking.
     """
     def __init__(self):
-        
-        hf_token = os.getenv("HUGGINGFACE_API_KEY")
-        self.embeddings = HuggingFaceEndpointEmbeddings(
-                        model="sentence-transformers/all-MiniLM-L6-v2",  # You can keep your preferred HF model
-                        huggingfacehub_api_token=hf_token
+        self.embeddings = GoogleGenerativeAIEmbeddings(
+                        model="gemini-embedding-001",  
+                        output_dimensionality=768
         )
         self.vector_store = None
         self.compression_retriever = None
