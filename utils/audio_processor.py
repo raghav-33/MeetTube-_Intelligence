@@ -43,7 +43,7 @@ def fetch_transcript_supadata(url):
         "https://api.supadata.ai/v1/transcript",
         params={"url": url, "text": "false"},
         headers={"x-api-key": api_key},
-        timeout=30,
+        timeout=130,
     )
     response.raise_for_status()
     data = response.json()
