@@ -18,3 +18,4 @@ audioop-lts
 yt-dlp
 python-dotenv
 pydantic
+youtube-transcript-api
